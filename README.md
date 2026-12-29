@@ -2,6 +2,8 @@
 
 A Pong-style paddle and ball game in a single HTML file. Play a friend, play the AI, or let two AIs play each other forever like a screensaver.
 
+![The Pongn't menu](menu.gif)
+
 ## Play
 
 Download `index.html` and open it in a browser. There is nothing to install or build.
@@ -13,6 +15,8 @@ To host it with GitHub Pages, go to the repo's **Settings > Pages** and deploy f
 - **Player vs player:** two people on one keyboard or touchscreen
 - **Player vs AI:** you play the left paddle
 - **AI vs AI:** plays match after match until you stop it
+  
+![Two Extreme AIs in a very fast rally](gameplay.gif)
 
 ## Controls
 
