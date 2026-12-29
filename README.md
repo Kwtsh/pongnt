@@ -4,13 +4,13 @@ A Pong-style paddle and ball game in a single HTML file. Play a friend, play the
 
 ![The Pongn't menu](menu.gif)
 
-[Download the game](https://github.com/Kwtsh/pongnt/releases/latest/download/pongnt.html)
-
 ## Play
 
 **[Play it in your browser](https://kwtsh.github.io/pongnt/)**
 
 Download `index.html` or the latest release `pongnt.html` and open it in a browser. There is nothing to install or build.
+
+[Download the game](https://github.com/Kwtsh/pongnt/releases/latest/download/pongnt.html)
 
 ## Modes
 
