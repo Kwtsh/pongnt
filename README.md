@@ -8,7 +8,7 @@ A Pong-style paddle and ball game in a single HTML file. Play a friend, play the
 
 ## Play
 
-Download `index.html` and open it in a browser. There is nothing to install or build.
+Download `index.html` or the latest release `pongnt.html` and open it in a browser. There is nothing to install or build.
 
 To host it with GitHub Pages, go to the repo's **Settings > Pages** and deploy from your main branch.
 
