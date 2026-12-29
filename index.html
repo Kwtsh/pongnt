@@ -1,0 +1,1790 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pongn't</title>
+  <meta name="description" content="A Pong-style game: play a friend, play the AI, or watch two AIs play each other forever.">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap">
+
+  <style>
+    /* ---------- Basics ---------- */
+
+    :root {
+      --background: #0b0c0b;
+      --white: #f1f0e6;
+      --grey: #a3a298;
+      --border: #4b4b45;
+    }
+
+    /* Rainbow mode needs pure black and white for the colours to come out clean */
+    .rainbow {
+      --background: #000;
+      --white: #fff;
+    }
+
+    * {
+      box-sizing: border-box;
+      min-width: 0;
+    }
+
+    html,
+    body {
+      height: 100%;
+    }
+
+    body {
+      margin: 0;
+      overflow: hidden;
+      color-scheme: dark;
+      background: var(--background);
+      color: var(--white);
+      font: 16px/1.4 Silkscreen, "Courier New", monospace;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    button {
+      min-height: 44px;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--white);
+      outline-offset: 4px;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    /* ---------- Court ---------- */
+
+    #court {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      transition: opacity 0.4s;
+    }
+
+    /* A dimmed match plays behind the menu */
+    .in-menu #court {
+      opacity: 0.2;
+    }
+
+    /* Scanlines and dark corners, like an old TV */
+    #scanlines {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background:
+        repeating-linear-gradient(0deg, #0000 0 2px, #0003 2px 3px),
+        radial-gradient(ellipse at center, #0000 60%, #0009 100%);
+    }
+
+    /* A rainbow laid over the page. "multiply" colours the white parts and leaves black alone. */
+    .rainbow-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9;
+      overflow: hidden;
+      pointer-events: none;
+      mix-blend-mode: multiply;
+    }
+
+    .rainbow-overlay div {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: -100vw;
+      width: 200vw;
+    }
+
+    .hide-cursor,
+    .hide-cursor * {
+      cursor: none !important;
+    }
+
+    /* ---------- Menu ---------- */
+
+    #menu {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      overflow: auto;
+      padding: 24px 16px;
+    }
+
+    .menu-content {
+      display: grid;
+      gap: clamp(10px, 2.4vh, 18px);
+      width: min(560px, 100%);
+      margin: auto;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(38px, min(13vw, 18vh), 92px);
+      font-weight: 700;
+      line-height: 0.95;
+      letter-spacing: -0.04em;
+      text-align: center;
+    }
+
+    /* Each mode button is a tiny court with a paddle at both ends */
+    .mode-button {
+      position: relative;
+      display: grid;
+      place-items: center;
+      height: clamp(60px, 12vh, 84px);
+      border: solid var(--border);
+      border-width: 3px 0;
+      background: #0b0c0bcc;
+      font-size: clamp(18px, 5vw, 25px);
+    }
+
+    .mode-button:hover,
+    .mode-button:focus-visible {
+      border-color: var(--white);
+    }
+
+    /* Outlined paddles are AIs, solid ones are people */
+    .mini-paddle {
+      position: absolute;
+      top: 50%;
+      width: 10px;
+      height: 38px;
+      margin-top: -19px;
+      border: 3px solid var(--white);
+    }
+
+    .mini-paddle.left {
+      left: 14px;
+    }
+
+    .mini-paddle.right {
+      right: 14px;
+    }
+
+    .mini-paddle.human {
+      background: var(--white);
+    }
+
+    .mini-ball {
+      position: absolute;
+      left: 30px;
+      bottom: 9px;
+      width: 9px;
+      height: 9px;
+      background: var(--white);
+      opacity: 0;
+    }
+
+    .mode-button:hover .mini-ball,
+    .mode-button:focus-visible .mini-ball {
+      opacity: 1;
+      animation: mini-rally 1.1s linear infinite alternate;
+    }
+
+    @keyframes mini-rally {
+      to {
+        left: calc(100% - 39px);
+      }
+    }
+
+    #menu-settings-button {
+      justify-self: center;
+      padding: 0 22px;
+      border: 3px solid var(--border);
+    }
+
+    #menu-settings-button:hover {
+      background: var(--white);
+      color: var(--background);
+    }
+
+    /* ---------- Messages and in-game controls ---------- */
+
+    #message {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: max-content;
+      max-width: calc(100% - 32px);
+      padding: 18px 26px;
+      background: var(--background);
+      text-align: center;
+      transform: translate(-50%, -50%);
+    }
+
+    #message h2 {
+      margin: 0;
+      font-size: clamp(26px, 7vw, 46px);
+      line-height: 1.1;
+    }
+
+    #message p {
+      margin: 8px 0 0;
+      color: var(--grey);
+    }
+
+    #play-again-button {
+      margin-top: 16px;
+      padding: 0 20px;
+      background: var(--white);
+      color: var(--background);
+    }
+
+    #hints {
+      position: fixed;
+      right: 0;
+      bottom: 84px;
+      left: 0;
+      display: flex;
+      justify-content: space-around;
+      text-align: center;
+      pointer-events: none;
+    }
+
+    #hints span {
+      padding: 4px 10px;
+      background: var(--background);
+    }
+
+    #controls {
+      position: fixed;
+      bottom: max(14px, env(safe-area-inset-bottom, 0px));
+      left: 50%;
+      display: flex;
+      border: 3px solid var(--border);
+      background: var(--background);
+      transform: translateX(-50%);
+      transition: opacity 0.3s;
+    }
+
+    #controls button {
+      padding: 0 13px;
+      font-size: 14px;
+      white-space: nowrap;
+    }
+
+    #controls button:hover {
+      background: var(--white);
+      color: var(--background);
+    }
+
+    #controls button:focus-visible {
+      outline-offset: -4px;
+    }
+
+    .hide-controls #controls:not(:focus-within) {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* ---------- Settings ---------- */
+
+    #settings {
+      isolation: isolate;
+      width: min(500px, calc(100% - 24px));
+      max-height: none;
+      overflow: hidden;
+      padding: 0;
+      border: 0;
+      background: var(--background);
+      color: var(--white);
+    }
+
+    #settings::backdrop {
+      background: #000a;
+    }
+
+    #settings .rainbow-overlay {
+      position: absolute;
+    }
+
+    .settings-content {
+      max-height: calc(100vh - 24px);
+      max-height: calc(100dvh - 24px);
+      overflow: auto;
+      padding: 22px;
+      border: 3px solid var(--white);
+    }
+
+    #settings h2 {
+      margin: 0 0 14px;
+      font-size: 30px;
+      line-height: 1.1;
+    }
+
+    .volume-label {
+      display: flex;
+      justify-content: space-between;
+      color: var(--grey);
+    }
+
+    #volume {
+      display: block;
+      width: 100%;
+      height: 44px;
+      margin: 0 0 14px;
+      background: linear-gradient(var(--border), var(--border)) center / 100% 4px no-repeat;
+      cursor: pointer;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    #volume::-webkit-slider-thumb {
+      width: 14px;
+      height: 36px;
+      border: 0;
+      border-radius: 0;
+      background: var(--white);
+      -webkit-appearance: none;
+    }
+
+    #volume::-moz-range-thumb {
+      width: 14px;
+      height: 36px;
+      border: 0;
+      border-radius: 0;
+      background: var(--white);
+    }
+
+    .points-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 0 0 16px;
+    }
+
+    .points-row label {
+      color: var(--grey);
+    }
+
+    .points-stepper {
+      display: flex;
+      border: 3px solid var(--border);
+    }
+
+    .points-stepper button {
+      width: 48px;
+      font-size: 22px;
+      line-height: 1;
+    }
+
+    .points-stepper button:hover {
+      background: var(--white);
+      color: var(--background);
+    }
+
+    #points-to-win {
+      width: 60px;
+      height: 44px;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: var(--white);
+      color: var(--background);
+      font: inherit;
+      font-size: 20px;
+      text-align: center;
+      -webkit-user-select: text;
+      user-select: text;
+      -webkit-appearance: none;
+      -moz-appearance: textfield;
+      appearance: textfield;
+    }
+
+    #points-to-win::-webkit-inner-spin-button,
+    #points-to-win::-webkit-outer-spin-button {
+      margin: 0;
+      -webkit-appearance: none;
+    }
+
+    fieldset {
+      margin: 0 0 12px;
+      padding: 0;
+      border: 0;
+    }
+
+    legend {
+      padding: 0 0 6px;
+      color: var(--grey);
+    }
+
+    /* A row of radio buttons drawn as joined-up boxes */
+    .options {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+      border: 3px solid var(--border);
+    }
+
+    .options label {
+      position: relative;
+      display: grid;
+      place-items: center;
+      min-height: 44px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    .options input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    .options label:has(:checked) {
+      background: var(--white);
+      color: var(--background);
+    }
+
+    .options label:has(:focus-visible) {
+      outline: 3px solid var(--white);
+      outline-offset: 3px;
+    }
+
+    #settings-done-button {
+      position: sticky;
+      bottom: 0;
+      width: 100%;
+      background: var(--white);
+      color: var(--background);
+      box-shadow:
+        0 0 0 8px var(--background),
+        0 18px 0 8px var(--background);
+    }
+
+    /* ---------- Small screens and reduced motion ---------- */
+
+    @media (max-width: 480px) {
+      #controls {
+        width: max-content;
+        max-width: calc(100% - 16px);
+      }
+
+      #controls button {
+        padding: 0 9px;
+        font-size: 13px;
+        line-height: 1.1;
+        white-space: normal;
+      }
+
+      .options {
+        grid-auto-flow: row;
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .options.five {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <canvas id="court" role="img" aria-label="Black court with two paddles, a ball and the score"></canvas>
+  <div id="scanlines"></div>
+  <div class="rainbow-overlay" id="page-rainbow" hidden><div></div></div>
+
+  <main id="menu">
+    <div class="menu-content">
+      <h1>Pongn't</h1>
+
+      <button class="mode-button" data-mode="player-vs-player">
+        <span class="mini-paddle left human"></span>
+        <span class="mini-ball"></span>
+        Player vs player
+        <span class="mini-paddle right human"></span>
+      </button>
+
+      <button class="mode-button" data-mode="player-vs-ai">
+        <span class="mini-paddle left human"></span>
+        <span class="mini-ball"></span>
+        Player vs AI
+        <span class="mini-paddle right"></span>
+      </button>
+
+      <button class="mode-button" data-mode="ai-vs-ai">
+        <span class="mini-paddle left"></span>
+        <span class="mini-ball"></span>
+        AI vs AI
+        <span class="mini-paddle right"></span>
+      </button>
+
+      <button id="menu-settings-button">Settings</button>
+    </div>
+  </main>
+
+  <div id="message" role="status" hidden>
+    <h2 id="message-title"></h2>
+    <p id="message-text"></p>
+    <button id="play-again-button">Play again</button>
+  </div>
+
+  <div id="hints" hidden></div>
+
+  <nav id="controls" aria-label="Game controls" hidden>
+    <button id="menu-button">Menu</button>
+    <button id="pause-button">Pause</button>
+    <button id="settings-button">Settings</button>
+    <button id="fullscreen-button">Full screen</button>
+  </nav>
+
+  <dialog id="settings" aria-labelledby="settings-title">
+    <div class="settings-content">
+      <h2 id="settings-title">Settings</h2>
+
+      <div class="volume-label">
+        <label for="volume">Volume</label>
+        <output id="volume-value" for="volume"></output>
+      </div>
+      <input type="range" id="volume" min="0" max="100" step="5">
+
+      <div class="points-row">
+        <label for="points-to-win">Points to win</label>
+        <div class="points-stepper">
+          <button id="fewer-points-button" aria-label="One point fewer">-</button>
+          <input type="number" id="points-to-win" min="1" max="99" inputmode="numeric">
+          <button id="more-points-button" aria-label="One point more">+</button>
+        </div>
+      </div>
+
+      <fieldset>
+        <legend>Ball speeds up</legend>
+        <div class="options">
+          <label><input type="radio" name="ballSpeed" value="classic">Classic</label>
+          <label><input type="radio" name="ballSpeed" value="every-hit">Every hit</label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Colour</legend>
+        <div class="options">
+          <label><input type="radio" name="colour" value="white">White</label>
+          <label><input type="radio" name="colour" value="rainbow">Rainbow</label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Player vs AI: opponent</legend>
+        <div class="options">
+          <label><input type="radio" name="opponentSkill" value="easy">Easy</label>
+          <label><input type="radio" name="opponentSkill" value="normal">Normal</label>
+          <label><input type="radio" name="opponentSkill" value="hard">Hard</label>
+          <label><input type="radio" name="opponentSkill" value="extreme">Extreme</label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>AI vs AI: left side</legend>
+        <div class="options five">
+          <label><input type="radio" name="leftSkill" value="easy">Easy</label>
+          <label><input type="radio" name="leftSkill" value="normal">Normal</label>
+          <label><input type="radio" name="leftSkill" value="hard">Hard</label>
+          <label><input type="radio" name="leftSkill" value="extreme">Extreme</label>
+          <label><input type="radio" name="leftSkill" value="random">Random</label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>AI vs AI: right side</legend>
+        <div class="options five">
+          <label><input type="radio" name="rightSkill" value="easy">Easy</label>
+          <label><input type="radio" name="rightSkill" value="normal">Normal</label>
+          <label><input type="radio" name="rightSkill" value="hard">Hard</label>
+          <label><input type="radio" name="rightSkill" value="extreme">Extreme</label>
+          <label><input type="radio" name="rightSkill" value="random">Random</label>
+        </div>
+      </fieldset>
+
+      <button id="settings-done-button">Done</button>
+    </div>
+    <div class="rainbow-overlay" id="settings-rainbow" hidden><div></div></div>
+  </dialog>
+
+  <script>
+    'use strict';
+
+    // ==================================================================
+    // Constants
+    // ==================================================================
+
+    // The court is always 480 units tall. Its width changes to suit the screen.
+    // Speeds are in units per second on a 640-wide court, and scale up on wider ones.
+    const COURT_HEIGHT = 480;
+    const BASE_WIDTH = 640;
+    const MAX_WIDTH = 1000;
+
+    const PADDLE_HEIGHT = 58;
+    const PADDLE_WIDTH = 10;
+    const PADDLE_MARGIN = 34; // gap between a paddle and the edge of the court
+    const BALL_SIZE = 11;
+
+    const LEFT = 0;
+    const RIGHT = 1;
+
+    const START_SPEED = 310;
+    const TOP_SPEED = 2200;
+    const KEYBOARD_PADDLE_SPEED = 560;
+    const POINTER_PADDLE_SPEED = 1500;
+
+    // The game moves in small fixed steps, so it plays the same at any frame rate
+    const STEP = 1 / 240;
+
+    // How steeply the ball leaves each eighth of the paddle, from top to bottom
+    const BOUNCE_SLOPES = [-1.2, -0.8, -0.42, -0.12, 0.12, 0.42, 0.8, 1.2];
+
+    // Moving your paddle as it hits the ball steers the shot the way you're moving
+    const FULL_SWIPE_SPEED = 500; // paddle speed that steers the ball as much as possible
+    const SWIPE_SLOPE = 1.3;      // how steep a full swipe makes the shot
+    const STEEPEST_SLOPE = 1.5;
+
+    // An AI never misses on purpose. It loses a point only when it can't get there in time.
+    //   maxSpeed:     how fast its paddle can move
+    //   reactionTime: seconds before it responds to a shot
+    //   aim:          how far from the middle of the paddle it tries to hit the ball [min, max]
+    //   prediction:   'none'     follows the ball's height
+    //                 'straight' also knows where a straight shot will land
+    //                 'bounces'  also works out bounces, but not perfectly
+    //                 'perfect'  always knows where the ball will land
+    const SKILLS = {
+      easy:    { maxSpeed: 185, reactionTime: 0.22, prediction: 'none',     aim: [0, 14] },
+      normal:  { maxSpeed: 210, reactionTime: 0.18, prediction: 'straight', aim: [0, 24] },
+      hard:    { maxSpeed: 290, reactionTime: 0.14, prediction: 'bounces',  aim: [14, 27] },
+      extreme: { maxSpeed: 520, reactionTime: 0.05, prediction: 'perfect',  aim: [10, 26] },
+    };
+
+    // Square-wave beeps at the pitches and lengths usually quoted for the 1972 arcade game
+    const SOUNDS = {
+      paddle: { frequency: 459, seconds: 0.096 },
+      wall:   { frequency: 226, seconds: 0.016 },
+      score:  { frequency: 490, seconds: 0.257 },
+    };
+
+    const DIGITS = [
+      ['###', '# #', '# #', '# #', '###'],
+      ['  #', '  #', '  #', '  #', '  #'],
+      ['###', '  #', '###', '#  ', '###'],
+      ['###', '  #', '###', '  #', '###'],
+      ['# #', '# #', '###', '  #', '  #'],
+      ['###', '#  ', '###', '  #', '###'],
+      ['###', '#  ', '###', '# #', '###'],
+      ['###', '  #', '  #', '  #', '  #'],
+      ['###', '# #', '###', '# #', '###'],
+      ['###', '# #', '###', '  #', '###'],
+    ];
+
+    const TRAIL_LENGTH = 7;
+    const RAINBOW_SECONDS = 14; // time for the colours to cross the screen at their slowest
+
+    const WIN_MESSAGES = {
+      'player-vs-player': ['Left player wins', 'Right player wins'],
+      'player-vs-ai': ['You win', 'AI wins'],
+      'ai-vs-ai': ['Left wins', 'Right wins'],
+    };
+
+    // ==================================================================
+    // Helpers
+    // ==================================================================
+
+    const byId = (id) => document.getElementById(id);
+    const randomBetween = (min, max) => min + Math.random() * (max - min);
+    const randomSign = () => (Math.random() < 0.5 ? -1 : 1);
+    const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+    const prefersReducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const hasTouchscreen = matchMedia('(pointer: coarse)').matches;
+
+    // ==================================================================
+    // Page elements
+    // ==================================================================
+
+    const canvas = byId('court');
+    const canvasContext = canvas.getContext('2d');
+    const menu = byId('menu');
+    const message = byId('message');
+    const playAgainButton = byId('play-again-button');
+    const hints = byId('hints');
+    const controls = byId('controls');
+    const pauseButton = byId('pause-button');
+    const fullscreenButton = byId('fullscreen-button');
+    const settingsDialog = byId('settings');
+    const volumeSlider = byId('volume');
+    const pointsInput = byId('points-to-win');
+    const pageRainbow = byId('page-rainbow');
+    const settingsRainbow = byId('settings-rainbow');
+
+    // ==================================================================
+    // Settings, saved in the browser
+    // ==================================================================
+
+    const STORAGE_KEY = 'pongnt-settings';
+
+    const settings = {
+      volume: 60,
+      muted: false,
+      pointsToWin: 11,
+      ballSpeed: 'classic',
+      colour: 'white',
+      opponentSkill: 'normal',
+      leftSkill: 'random',
+      rightSkill: 'random',
+    };
+
+    function loadSettings() {
+      try {
+        Object.assign(settings, JSON.parse(localStorage.getItem(STORAGE_KEY)));
+      } catch {
+        // Storage is blocked or unreadable, so the defaults stay
+      }
+    }
+
+    function saveSettings() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+      } catch {
+        // Storage is blocked, so settings last until the page closes
+      }
+    }
+
+    // ==================================================================
+    // Game state
+    // ==================================================================
+
+    let mode = 'menu'; // or 'player-vs-player', 'player-vs-ai', 'ai-vs-ai'
+    let paused = false;
+    let secondsPlayed = 0;
+
+    let score = [0, 0];
+    let gamesWon = [0, 0];
+    let matchPoint = 11;      // points needed to win the current match
+    let hitsThisRally = 0;
+    let nextServeTo = LEFT;
+    let serveTimer = 1;       // seconds until the next serve
+    let matchOver = false;
+    let nextMatchTimer = 0;   // seconds until AI vs AI starts another match
+
+    const ball = { x: 320, y: 240, speedX: 0, speedY: 0, inPlay: false };
+    const trail = [];         // the ball's last few positions
+    const paddles = [createPaddle(), createPaddle()];
+    const keysDown = new Set();
+
+    function createPaddle() {
+      return {
+        y: COURT_HEIGHT / 2,  // middle of the paddle
+        speed: 0,
+        isAI: true,
+        skill: SKILLS.normal,
+        plan: null,           // how an AI means to return the shot coming at it
+        pointerTarget: null,  // where the mouse or a finger wants the paddle
+      };
+    }
+
+    // The menu shows an AI match in the background
+    const isAIOnly = () => mode === 'ai-vs-ai' || mode === 'menu';
+
+    // ==================================================================
+    // Court size
+    // ==================================================================
+
+    let courtWidth = BASE_WIDTH;
+    let scale = 1;    // screen pixels per court unit
+    let offsetX = 0;  // where the court starts on the screen
+    let offsetY = 0;
+
+    const widthRatio = () => courtWidth / BASE_WIDTH;
+
+    function resizeCourt() {
+      const pixelRatio = Math.min(devicePixelRatio || 1, 2);
+      canvas.width = Math.round(innerWidth * pixelRatio);
+      canvas.height = Math.round(innerHeight * pixelRatio);
+
+      const availableWidth = innerWidth - 12;
+      const availableHeight = innerHeight - 32;
+      const oldWidth = courtWidth;
+
+      courtWidth = clamp((availableWidth / availableHeight) * COURT_HEIGHT, BASE_WIDTH, MAX_WIDTH);
+      scale = Math.min(availableWidth / courtWidth, availableHeight / COURT_HEIGHT);
+      offsetX = (innerWidth - courtWidth * scale) / 2;
+      offsetY = (innerHeight - COURT_HEIGHT * scale) / 2;
+
+      // Keep the ball in the same place relative to the new width
+      ball.x *= courtWidth / oldWidth;
+      ball.speedX *= courtWidth / oldWidth;
+      trail.length = 0;
+      draw();
+    }
+
+    // ==================================================================
+    // Sound
+    // ==================================================================
+
+    let audio = null;
+
+    // Browsers only allow sound after a click or key press
+    function startAudio() {
+      try {
+        audio ??= new (window.AudioContext || window.webkitAudioContext)();
+        if (audio.state !== 'running') {
+          audio.resume().catch(() => {});
+        }
+      } catch {
+        // No audio support, so the game plays silently
+      }
+    }
+
+    function playSound(soundName) {
+      if (settings.muted || !audio || audio.state !== 'running') return;
+
+      const { frequency, seconds } = SOUNDS[soundName];
+      const loudness = (settings.volume / 100) ** 2 * 0.2;
+      const start = audio.currentTime;
+      const end = start + seconds;
+
+      const oscillator = audio.createOscillator();
+      oscillator.type = 'square';
+      oscillator.frequency.value = frequency;
+
+      // A very short fade at the end stops the beep from clicking
+      const volume = audio.createGain();
+      volume.gain.setValueAtTime(loudness, start);
+      volume.gain.setValueAtTime(loudness, end);
+      volume.gain.linearRampToValueAtTime(0, end + 0.004);
+
+      oscillator.connect(volume).connect(audio.destination);
+      oscillator.start(start);
+      oscillator.stop(end + 0.01);
+    }
+
+    // The match behind the menu is silent
+    function playGameSound(soundName) {
+      if (mode !== 'menu') playSound(soundName);
+    }
+
+    // ==================================================================
+    // Ball
+    // ==================================================================
+
+    function currentBallSpeed() {
+      let speed;
+      if (settings.ballSpeed === 'every-hit') {
+        speed = START_SPEED + 28 * hitsThisRally;
+      } else if (hitsThisRally < 4) {
+        speed = START_SPEED;
+      } else if (hitsThisRally < 12) {
+        speed = 420;
+      } else {
+        speed = 530 + 16 * (hitsThisRally - 12);
+      }
+      return Math.min(TOP_SPEED, speed) * widthRatio();
+    }
+
+    // The ball bounces more steeply the further it lands from the middle of the paddle
+    function bounceSlope(distanceFromMiddle) {
+      const position = (distanceFromMiddle + PADDLE_HEIGHT / 2) / PADDLE_HEIGHT;
+      return BOUNCE_SLOPES[clamp(Math.floor(position * 8), 0, 7)];
+    }
+
+    // A swipe counts for more than where the ball lands, so the shot goes the way you swiped
+    function addSwipe(slope, paddle) {
+      const swipe = clamp(paddle.speed / FULL_SWIPE_SPEED, -1, 1);
+      const steered = slope * (1 - 0.6 * Math.abs(swipe)) + swipe * SWIPE_SLOPE;
+      return clamp(steered, -STEEPEST_SLOPE, STEEPEST_SLOPE);
+    }
+
+    function serve(side) {
+      hitsThisRally = 0;
+      trail.length = 0;
+
+      ball.x = courtWidth / 2;
+      ball.y = randomBetween(60, COURT_HEIGHT - 60);
+      ball.speedX = currentBallSpeed() * 0.85 * (side === RIGHT ? 1 : -1);
+      ball.speedY = randomBetween(70, 190) * randomSign();
+      ball.inPlay = true;
+
+      planReturn(side);
+    }
+
+    function moveBall(seconds) {
+      ball.x += ball.speedX * seconds;
+      ball.y += ball.speedY * seconds;
+      bounceOffWalls();
+      bounceOffPaddle();
+
+      if (ball.x < -BALL_SIZE) {
+        scorePoint(RIGHT);
+      } else if (ball.x > courtWidth + BALL_SIZE) {
+        scorePoint(LEFT);
+      }
+    }
+
+    function bounceOffWalls() {
+      const top = BALL_SIZE / 2;
+      const bottom = COURT_HEIGHT - BALL_SIZE / 2;
+      const hitTop = ball.y < top && ball.speedY < 0;
+      const hitBottom = ball.y > bottom && ball.speedY > 0;
+
+      if (hitTop || hitBottom) {
+        ball.y = clamp(ball.y, top, bottom);
+        ball.speedY *= -1;
+        playGameSound('wall');
+      }
+    }
+
+    function bounceOffPaddle() {
+      const side = ball.speedX > 0 ? RIGHT : LEFT;
+      const paddle = paddles[side];
+
+      // How far the ball still has to go before it touches the paddle. Negative means it's past the front.
+      const distance = side === RIGHT ? contactX(RIGHT) - ball.x : ball.x - contactX(LEFT);
+      const reachedPaddle = distance <= 0 && distance > -(PADDLE_WIDTH + BALL_SIZE);
+      const touching = Math.abs(ball.y - paddle.y) < (PADDLE_HEIGHT + BALL_SIZE) / 2;
+      if (!reachedPaddle || !touching) return;
+
+      hitsThisRally++;
+      const speed = currentBallSpeed();
+      let slope = bounceSlope(ball.y - paddle.y);
+      if (!paddle.isAI) slope = addSwipe(slope, paddle);
+      ball.speedX = side === RIGHT ? -speed : speed;
+      ball.speedY = (slope * speed) / widthRatio();
+
+      playGameSound('paddle');
+      planReturn(otherSide(side));
+    }
+
+    // Where the middle of the ball is when it touches the front of a paddle
+    function contactX(side) {
+      const distanceFromEdge = PADDLE_MARGIN + PADDLE_WIDTH + BALL_SIZE / 2;
+      return side === RIGHT ? courtWidth - distanceFromEdge : distanceFromEdge;
+    }
+
+    function otherSide(side) {
+      return side === LEFT ? RIGHT : LEFT;
+    }
+
+    // ==================================================================
+    // AI
+    // ==================================================================
+
+    // Follows a straight line through the walls, then folds it back to where the bounces would put it
+    function applyBounces(y) {
+      const range = COURT_HEIGHT - BALL_SIZE;
+      let folded = (y - BALL_SIZE / 2) % (2 * range);
+      if (folded < 0) folded += 2 * range;
+      if (folded > range) folded = 2 * range - folded;
+      return folded + BALL_SIZE / 2;
+    }
+
+    // Works out where the ball will reach a paddle, and whether it will bounce on the way
+    function predictLanding(side) {
+      const seconds = (contactX(side) - ball.x) / ball.speedX;
+      if (seconds <= 0) return { y: ball.y, willBounce: false };
+
+      const straightY = ball.y + ball.speedY * seconds;
+      const willBounce = straightY < BALL_SIZE / 2 || straightY > COURT_HEIGHT - BALL_SIZE / 2;
+      return { y: applyBounces(straightY), willBounce };
+    }
+
+    function distanceToEdge(side) {
+      return Math.abs(ball.x - (side === RIGHT ? courtWidth : 0));
+    }
+
+    // Called once for each shot, as it leaves the other paddle
+    function planReturn(side) {
+      const paddle = paddles[side];
+      paddles[otherSide(side)].plan = null;
+      if (!paddle.isAI) return;
+
+      const { skill } = paddle;
+      let aimOffset = randomBetween(...skill.aim) * randomSign();
+      if (skill.prediction === 'bounces' || skill.prediction === 'perfect') {
+        aimOffset = chooseBestShot(side);
+      }
+
+      paddle.plan = {
+        aimOffset,
+        reactionTime: skill.reactionTime * randomBetween(0.7, 1.4),
+        predictionError: randomBetween(-1, 1) * 70,
+        startDistance: distanceToEdge(side),
+      };
+    }
+
+    // Tries a few steep shots and picks the one that lands furthest from the other paddle
+    function chooseBestShot(side) {
+      const { skill } = paddles[side];
+      const opponentY = paddles[otherSide(side)].y;
+      const ballY = predictLanding(side).y;
+      const shotLength = contactX(RIGHT) - contactX(LEFT);
+      const worstJudgement = skill.prediction === 'perfect' ? 0.9 : 0.6;
+
+      let bestOffset = 0;
+      let bestDistance = -1;
+
+      for (let i = 0; i < 4; i++) {
+        const offset = randomBetween(...skill.aim) * (i % 2 === 0 ? 1 : -1);
+        const paddleY = clampPaddle(ballY - offset);
+        const rise = (bounceSlope(ballY - paddleY) * shotLength) / widthRatio();
+        const landingY = applyBounces(ballY + rise);
+        const distance = Math.abs(landingY - opponentY) * randomBetween(worstJudgement, 1);
+
+        if (distance > bestDistance) {
+          bestDistance = distance;
+          bestOffset = offset;
+        }
+      }
+      return bestOffset;
+    }
+
+    function moveAI(paddle, side, seconds) {
+      let targetY = COURT_HEIGHT / 2; // wait in the middle between shots
+
+      if (paddle.plan && ball.inPlay) {
+        paddle.plan.reactionTime -= seconds;
+        if (paddle.plan.reactionTime <= 0) {
+          targetY = expectedBallY(paddle, side) - paddle.plan.aimOffset;
+        }
+      }
+
+      // Speed up and slow down smoothly rather than jumping to the target
+      const { maxSpeed, prediction } = paddle.skill;
+      const sharpness = prediction === 'perfect' ? 2 : 1;
+      const wantedSpeed = clamp((targetY - paddle.y) * 14 * sharpness, -maxSpeed, maxSpeed);
+      paddle.speed += (wantedSpeed - paddle.speed) * Math.min(1, seconds * 22 * sharpness);
+      paddle.y += paddle.speed * seconds;
+    }
+
+    function expectedBallY(paddle, side) {
+      const landing = predictLanding(side);
+
+      switch (paddle.skill.prediction) {
+        case 'perfect':
+          return landing.y;
+
+        case 'bounces': {
+          if (!landing.willBounce) return landing.y;
+          // The guess gets better as the ball gets closer
+          const distanceLeft = distanceToEdge(side) / paddle.plan.startDistance;
+          return landing.y + paddle.plan.predictionError * distanceLeft;
+        }
+
+        case 'straight':
+          return landing.willBounce ? ball.y : landing.y;
+
+        default:
+          return ball.y;
+      }
+    }
+
+    // A random AI is a different mix of normal and hard every match
+    function createRandomSkill() {
+      const strength = randomBetween(0.2, 0.8);
+      return {
+        maxSpeed: 200 + 90 * strength,
+        reactionTime: 0.19 - 0.05 * strength,
+        prediction: strength > 0.5 ? 'bounces' : 'straight',
+        aim: [14 * strength, 25],
+      };
+    }
+
+    function skillSettingFor(side) {
+      if (mode === 'menu') return 'random';
+      if (mode === 'ai-vs-ai') return side === LEFT ? settings.leftSkill : settings.rightSkill;
+      return settings.opponentSkill;
+    }
+
+    function updateSkill(side) {
+      const setting = skillSettingFor(side);
+      paddles[side].skill = setting === 'random' ? createRandomSkill() : SKILLS[setting];
+    }
+
+    // ==================================================================
+    // Paddles
+    // ==================================================================
+
+    function clampPaddle(y) {
+      return clamp(y, PADDLE_HEIGHT / 2, COURT_HEIGHT - PADDLE_HEIGHT / 2);
+    }
+
+    function movePaddle(side, seconds) {
+      const paddle = paddles[side];
+      if (paddle.isAI) {
+        moveAI(paddle, side, seconds);
+      } else {
+        const startY = paddle.y;
+        movePlayer(paddle, side, seconds);
+        trackPlayerSpeed(paddle, (clampPaddle(paddle.y) - startY) / seconds, seconds);
+      }
+      paddle.y = clampPaddle(paddle.y);
+    }
+
+    // Averages the speed over a few hundredths of a second, so a quick flick
+    // just before the ball arrives still counts
+    function trackPlayerSpeed(paddle, currentSpeed, seconds) {
+      paddle.speed += (currentSpeed - paddle.speed) * Math.min(1, seconds * 16);
+    }
+
+    function movePlayer(paddle, side, seconds) {
+      // Against the AI, both sets of keys work
+      const usesLetters = side === LEFT;
+      const usesArrows = side === RIGHT || mode === 'player-vs-ai';
+      const up = (usesLetters && keysDown.has('KeyW')) || (usesArrows && keysDown.has('ArrowUp'));
+      const down = (usesLetters && keysDown.has('KeyS')) || (usesArrows && keysDown.has('ArrowDown'));
+
+      if (up || down) {
+        const direction = (down ? 1 : 0) - (up ? 1 : 0);
+        paddle.y += direction * KEYBOARD_PADDLE_SPEED * seconds;
+        paddle.pointerTarget = null;
+      } else if (paddle.pointerTarget !== null) {
+        const furthest = POINTER_PADDLE_SPEED * seconds;
+        paddle.y += clamp(paddle.pointerTarget - paddle.y, -furthest, furthest);
+      }
+    }
+
+    // ==================================================================
+    // Match rules
+    // ==================================================================
+
+    function startMatch() {
+      score = [0, 0];
+      matchPoint = settings.pointsToWin;
+      matchOver = false;
+      serveTimer = 1;
+      nextServeTo = Math.random() < 0.5 ? LEFT : RIGHT;
+      ball.inPlay = false;
+      trail.length = 0;
+
+      for (const side of [LEFT, RIGHT]) {
+        const paddle = paddles[side];
+        paddle.isAI = isAIOnly() || (mode === 'player-vs-ai' && side === RIGHT);
+        paddle.speed = 0;
+        paddle.plan = null;
+        paddle.pointerTarget = null;
+        updateSkill(side);
+      }
+      message.hidden = true;
+    }
+
+    function scorePoint(side) {
+      score[side]++;
+      ball.inPlay = false;
+      nextServeTo = otherSide(side);
+      serveTimer = 1.1;
+      playGameSound('score');
+
+      if (score[side] >= matchPoint) endMatch(side);
+    }
+
+    function endMatch(winner) {
+      gamesWon[winner]++;
+      matchOver = true;
+      nextMatchTimer = 5;
+      if (mode === 'menu') return;
+
+      showMessage(WIN_MESSAGES[mode][winner], `Games ${gamesWon[LEFT]} : ${gamesWon[RIGHT]}`);
+      playAgainButton.hidden = isAIOnly();
+      showControls();
+    }
+
+    // Moves the whole game forward by a fraction of a second
+    function updateGame(seconds) {
+      secondsPlayed += seconds;
+      movePaddle(LEFT, seconds);
+      movePaddle(RIGHT, seconds);
+
+      if (matchOver) {
+        // With a person playing, the next match waits for the Play again button
+        nextMatchTimer -= seconds;
+        if (isAIOnly() && nextMatchTimer <= 0) startMatch();
+      } else if (ball.inPlay) {
+        moveBall(seconds);
+      } else {
+        serveTimer -= seconds;
+        if (serveTimer <= 0) serve(nextServeTo);
+      }
+    }
+
+    // ==================================================================
+    // Rainbow
+    // ==================================================================
+
+    // While menus or messages are showing, a rainbow overlay colours the whole page.
+    // During play the overlay is off and the canvas draws its own rainbow, which is less work.
+
+    // Two full rainbows side by side. They slide along by one, so the loop has no visible join.
+    const RAINBOW_COLOURS = Array.from({ length: 25 }, (_, i) => `hsl(${(i * 30) % 360} 100% 64%)`);
+
+    let rainbowPosition = 0;  // 0 to 1, how far across the screen the colours have moved
+    let rainbowSpeed = 1;
+    let overlayVisible = false;
+    let interfaceLastSeen = 0;
+
+    for (const overlay of [pageRainbow, settingsRainbow]) {
+      overlay.firstElementChild.style.background = `linear-gradient(90deg, ${RAINBOW_COLOURS.join(', ')})`;
+    }
+
+    const isRainbow = () => settings.colour === 'rainbow';
+
+    function updateRainbow(now, seconds) {
+      // With "Every hit" on, the colours speed up with the ball and ease back after each point
+      const followBall = settings.ballSpeed === 'every-hit'
+        && ball.inPlay && !paused && !settingsDialog.open && mode !== 'menu';
+      const wantedSpeed = followBall ? currentBallSpeed() / (START_SPEED * widthRatio()) : 1;
+      rainbowSpeed += (wantedSpeed - rainbowSpeed) * Math.min(1, seconds * 2.5);
+
+      if (!prefersReducedMotion) {
+        rainbowPosition = (rainbowPosition + (seconds * rainbowSpeed) / RAINBOW_SECONDS) % 1;
+      }
+
+      // Keep the overlay a moment longer, while the controls fade out
+      if (isInterfaceShowing()) interfaceLastSeen = now;
+      overlayVisible = now - interfaceLastSeen < 450;
+      pageRainbow.hidden = !overlayVisible;
+
+      const shift = rainbowPosition * innerWidth;
+      pageRainbow.firstElementChild.style.transform = `translateX(${shift}px)`;
+      if (settingsDialog.open) {
+        const dialogLeft = settingsDialog.getBoundingClientRect().left;
+        settingsRainbow.firstElementChild.style.transform = `translateX(${shift - dialogLeft}px)`;
+      }
+    }
+
+    function isInterfaceShowing() {
+      return !document.body.classList.contains('hide-controls')
+        || !message.hidden
+        || !hints.hidden
+        || controls.matches(':focus-within');
+    }
+
+    function applyColourSetting() {
+      document.body.classList.toggle('rainbow', isRainbow());
+      pageRainbow.hidden = !isRainbow();
+      settingsRainbow.hidden = !isRainbow();
+      overlayVisible = isRainbow();
+      interfaceLastSeen = performance.now();
+      draw();
+    }
+
+    function createCanvasRainbow() {
+      const screenWidth = innerWidth / scale;
+      const start = (rainbowPosition - 1) * screenWidth - offsetX / scale;
+      const gradient = canvasContext.createLinearGradient(start, 0, start + 2 * screenWidth, 0);
+      RAINBOW_COLOURS.forEach((colour, i) => {
+        gradient.addColorStop(i / (RAINBOW_COLOURS.length - 1), colour);
+      });
+      return gradient;
+    }
+
+    // ==================================================================
+    // Drawing
+    // ==================================================================
+
+    function courtColour() {
+      if (!isRainbow()) return '#f1f0e6';
+      return overlayVisible ? '#fff' : createCanvasRainbow();
+    }
+
+    function draw() {
+      clearCanvas();
+      canvasContext.fillStyle = courtColour();
+      drawWalls();
+      if (mode !== 'menu') {
+        drawNet();
+        drawNumber(score[LEFT], courtWidth * 0.33);
+        drawNumber(score[RIGHT], courtWidth * 0.67);
+      }
+      drawPaddles();
+      if (ball.inPlay) drawBall();
+    }
+
+    function clearCanvas() {
+      canvasContext.setTransform(1, 0, 0, 1, 0, 0);
+      canvasContext.fillStyle = isRainbow() ? '#000' : '#0b0c0b';
+      canvasContext.fillRect(0, 0, canvas.width, canvas.height);
+
+      // AI vs AI may run for hours, so the picture drifts a few pixels to avoid screen burn-in
+      let driftX = 0;
+      let driftY = 0;
+      if (mode === 'ai-vs-ai') {
+        driftX = Math.sin(secondsPlayed / 47) * 5;
+        driftY = Math.cos(secondsPlayed / 61) * 4;
+      }
+
+      // From here on, drawing uses court units instead of pixels
+      const pixelRatio = canvas.width / canvas.clientWidth || 1;
+      canvasContext.setTransform(
+        scale * pixelRatio, 0, 0, scale * pixelRatio,
+        (offsetX + driftX) * pixelRatio, (offsetY + driftY) * pixelRatio,
+      );
+    }
+
+    function drawWalls() {
+      canvasContext.fillRect(0, -5, courtWidth, 4);
+      canvasContext.fillRect(0, COURT_HEIGHT + 1, courtWidth, 4);
+    }
+
+    function drawNet() {
+      for (let y = 6; y < COURT_HEIGHT - 6; y += 20.2) {
+        canvasContext.fillRect(courtWidth / 2 - 2.5, y, 5, 11);
+      }
+    }
+
+    function drawNumber(number, centreX) {
+      const block = 13;
+      const digits = String(number);
+      const width = (digits.length * 4 - 1) * block; // each digit is 3 blocks wide, with a 1 block gap
+      const left = centreX - width / 2;
+
+      [...digits].forEach((digit, position) => {
+        DIGITS[digit].forEach((row, rowIndex) => {
+          [...row].forEach((cell, columnIndex) => {
+            if (cell !== '#') return;
+            const x = left + (position * 4 + columnIndex) * block;
+            const y = 30 + rowIndex * block;
+            canvasContext.fillRect(x, y, block + 0.4, block + 0.4); // overlap slightly to hide the joins
+          });
+        });
+      });
+    }
+
+    function drawPaddles() {
+      const top = (paddle) => paddle.y - PADDLE_HEIGHT / 2;
+      const rightX = courtWidth - PADDLE_MARGIN - PADDLE_WIDTH;
+      canvasContext.fillRect(PADDLE_MARGIN, top(paddles[LEFT]), PADDLE_WIDTH, PADDLE_HEIGHT);
+      canvasContext.fillRect(rightX, top(paddles[RIGHT]), PADDLE_WIDTH, PADDLE_HEIGHT);
+    }
+
+    function drawBall() {
+      trail.forEach((position, i) => {
+        canvasContext.globalAlpha = ((i + 1) / trail.length) * 0.16;
+        drawSquare(position.x, position.y);
+      });
+      canvasContext.globalAlpha = 1;
+      drawSquare(ball.x, ball.y);
+    }
+
+    function drawSquare(x, y) {
+      canvasContext.fillRect(x - BALL_SIZE / 2, y - BALL_SIZE / 2, BALL_SIZE, BALL_SIZE);
+    }
+
+    // ==================================================================
+    // Main loop
+    // ==================================================================
+
+    let lastFrameTime = 0;
+    let unusedTime = 0;
+
+    function onFrame(now) {
+      requestAnimationFrame(onFrame);
+
+      // Cap long gaps, such as after switching tabs, so the game doesn't leap ahead
+      const seconds = Math.min(0.05, (now - lastFrameTime) / 1000 || 0);
+      lastFrameTime = now;
+
+      if (isRainbow()) {
+        updateRainbow(now, seconds);
+        draw();
+      }
+
+      const menuIsStill = mode === 'menu' && prefersReducedMotion;
+      if (paused || settingsDialog.open || menuIsStill) return;
+
+      if (ball.inPlay) {
+        trail.push({ x: ball.x, y: ball.y });
+        if (trail.length > TRAIL_LENGTH) trail.shift();
+      }
+
+      unusedTime += seconds;
+      while (unusedTime >= STEP) {
+        updateGame(STEP);
+        unusedTime -= STEP;
+      }
+      draw();
+    }
+
+    // ==================================================================
+    // Menus, messages and controls
+    // ==================================================================
+
+    let hideControlsTimer = 0;
+    let hideHintsTimer = 0;
+
+    function setMode(newMode) {
+      mode = newMode;
+      paused = false;
+      gamesWon = [0, 0];
+
+      const inMenu = mode === 'menu';
+      document.body.classList.toggle('in-menu', inMenu);
+      menu.hidden = !inMenu;
+      controls.hidden = inMenu;
+      hints.hidden = true;
+      clearTimeout(hideHintsTimer);
+
+      dropFocus();
+      startMatch();
+      updatePauseButton();
+      showControls();
+      if (!inMenu) showHints(startingHints(), 4500);
+    }
+
+    function startingHints() {
+      if (mode === 'ai-vs-ai') {
+        return [`Left: ${settings.leftSkill}`, `Right: ${settings.rightSkill}`];
+      }
+      if (mode === 'player-vs-player') {
+        return hasTouchscreen
+          ? ['Drag this side', 'Drag this side']
+          : ['W and S', 'Up and Down arrows'];
+      }
+      return [hasTouchscreen ? 'Drag to move' : 'Mouse, W and S, or arrows'];
+    }
+
+    // Shows one hint in the middle, or two with one on each side
+    function showHints(texts, milliseconds) {
+      hints.replaceChildren(...texts.map((text) => {
+        const hint = document.createElement('span');
+        hint.textContent = text;
+        return hint;
+      }));
+      hints.hidden = false;
+      clearTimeout(hideHintsTimer);
+      hideHintsTimer = setTimeout(() => { hints.hidden = true; }, milliseconds);
+    }
+
+    function showMessage(title, text) {
+      byId('message-title').textContent = title;
+      byId('message-text').textContent = text;
+      message.hidden = false;
+    }
+
+    const isWaitingForPlayAgain = () => matchOver && !isAIOnly();
+
+    // Shows the controls and the cursor, then hides them again after a moment
+    function showControls() {
+      document.body.classList.remove('hide-controls', 'hide-cursor');
+      clearTimeout(hideControlsTimer);
+      hideControlsTimer = setTimeout(() => {
+        const keepShowing = mode === 'menu' || paused || isWaitingForPlayAgain() || settingsDialog.open;
+        if (!keepShowing) document.body.classList.add('hide-controls', 'hide-cursor');
+      }, 2600);
+    }
+
+    function updatePauseButton() {
+      pauseButton.textContent = paused ? 'Resume' : 'Pause';
+    }
+
+    function setPaused(shouldPause) {
+      if (mode === 'menu' || isWaitingForPlayAgain()) return;
+
+      paused = shouldPause;
+      keysDown.clear();
+      if (paused) {
+        showMessage('Paused', hasTouchscreen ? 'Tap Resume to carry on' : 'Press space to carry on');
+        playAgainButton.hidden = true;
+      } else {
+        message.hidden = true;
+      }
+      updatePauseButton();
+      showControls();
+    }
+
+    function playAgain() {
+      startMatch();
+      dropFocus();
+      showControls();
+    }
+
+    function toggleFullscreen() {
+      if (!document.fullscreenEnabled) return;
+      const change = document.fullscreenElement
+        ? document.exitFullscreen()
+        : document.documentElement.requestFullscreen();
+      change.catch(() => { fullscreenButton.hidden = true; });
+    }
+
+    // Stops the space bar from pressing whichever button was clicked last
+    function dropFocus() {
+      document.activeElement?.blur();
+    }
+
+    // ==================================================================
+    // Settings window
+    // ==================================================================
+
+    function openSettings() {
+      keysDown.clear();
+      settingsDialog.showModal();
+      showControls();
+    }
+
+    // Makes the settings window match the saved settings
+    function fillInSettings() {
+      updateVolumeDisplay();
+      pointsInput.value = settings.pointsToWin;
+      for (const radio of settingsDialog.querySelectorAll('input[type="radio"]')) {
+        radio.checked = settings[radio.name] === radio.value;
+      }
+    }
+
+    function updateVolumeDisplay() {
+      const volume = settings.muted ? 0 : settings.volume;
+      volumeSlider.value = volume;
+      byId('volume-value').textContent = volume > 0 ? `${volume}%` : 'Off';
+    }
+
+    // Sliding to zero mutes the game but remembers the old volume, so M can bring it back
+    function setVolume(volume) {
+      settings.muted = volume === 0;
+      if (volume > 0) settings.volume = volume;
+      saveSettings();
+      updateVolumeDisplay();
+    }
+
+    function toggleMute() {
+      settings.muted = !settings.muted;
+      saveSettings();
+      updateVolumeDisplay();
+      showHints([settings.muted ? 'Sound off' : 'Sound on'], 1300);
+    }
+
+    function setPointsToWin(points) {
+      settings.pointsToWin = clamp(Math.round(points), 1, 99);
+      saveSettings();
+
+      // If someone already has that many points, they need just one more to win
+      if (!matchOver) matchPoint = Math.max(settings.pointsToWin, Math.max(...score) + 1);
+    }
+
+    function changePointsBy(amount) {
+      setPointsToWin(settings.pointsToWin + amount);
+      pointsInput.value = settings.pointsToWin;
+    }
+
+    // Each radio button's name matches the setting it changes
+    function onRadioChange(radio) {
+      settings[radio.name] = radio.value;
+      saveSettings();
+
+      if (radio.name === 'colour') applyColourSetting();
+      if (radio.name === 'leftSkill' && mode === 'ai-vs-ai') updateSkill(LEFT);
+      if (radio.name === 'rightSkill' && mode === 'ai-vs-ai') updateSkill(RIGHT);
+      if (radio.name === 'opponentSkill' && mode === 'player-vs-ai') updateSkill(RIGHT);
+    }
+
+    function isOutsideSettings(event) {
+      const box = settingsDialog.getBoundingClientRect();
+      return event.clientX < box.left || event.clientX > box.right
+        || event.clientY < box.top || event.clientY > box.bottom;
+    }
+
+    volumeSlider.addEventListener('input', () => setVolume(Number(volumeSlider.value)));
+    volumeSlider.addEventListener('change', () => {
+      startAudio();
+      playSound('paddle'); // so you can hear the new volume
+    });
+
+    pointsInput.addEventListener('input', () => {
+      const points = Number(pointsInput.value);
+      if (points >= 1 && points <= 99) setPointsToWin(points);
+    });
+    pointsInput.addEventListener('change', () => {
+      if (pointsInput.value) setPointsToWin(Number(pointsInput.value));
+      pointsInput.value = settings.pointsToWin;
+    });
+    byId('fewer-points-button').addEventListener('click', () => changePointsBy(-1));
+    byId('more-points-button').addEventListener('click', () => changePointsBy(1));
+
+    settingsDialog.addEventListener('change', (event) => {
+      if (event.target.type === 'radio') onRadioChange(event.target);
+    });
+    settingsDialog.addEventListener('click', (event) => {
+      if (event.target === settingsDialog && isOutsideSettings(event)) settingsDialog.close();
+    });
+    settingsDialog.addEventListener('close', () => {
+      if (mode !== 'menu') dropFocus();
+      showControls();
+    });
+    byId('settings-done-button').addEventListener('click', () => settingsDialog.close());
+
+    // ==================================================================
+    // Buttons
+    // ==================================================================
+
+    for (const button of document.querySelectorAll('.mode-button')) {
+      button.addEventListener('click', () => {
+        startAudio();
+        setMode(button.dataset.mode);
+      });
+    }
+
+    byId('menu-settings-button').addEventListener('click', openSettings);
+    byId('settings-button').addEventListener('click', openSettings);
+    byId('menu-button').addEventListener('click', () => setMode('menu'));
+    playAgainButton.addEventListener('click', playAgain);
+    pauseButton.addEventListener('click', () => {
+      setPaused(!paused);
+      dropFocus();
+    });
+    fullscreenButton.addEventListener('click', () => {
+      dropFocus();
+      toggleFullscreen();
+    });
+    fullscreenButton.hidden = !document.fullscreenEnabled;
+
+    // ==================================================================
+    // Keyboard
+    // ==================================================================
+
+    addEventListener('keydown', (event) => {
+      startAudio();
+      if (event.ctrlKey || event.metaKey || event.altKey || settingsDialog.open) return;
+
+      if (mode === 'menu') {
+        onMenuKey(event);
+      } else {
+        onGameKey(event);
+      }
+    });
+
+    addEventListener('keyup', (event) => keysDown.delete(event.code));
+    addEventListener('blur', () => keysDown.clear());
+
+    function onMenuKey(event) {
+      const shortcuts = { 1: 'player-vs-player', 2: 'player-vs-ai', 3: 'ai-vs-ai' };
+      if (shortcuts[event.key]) {
+        setMode(shortcuts[event.key]);
+      } else if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        moveMenuFocus(1);
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        moveMenuFocus(-1);
+      }
+    }
+
+    function moveMenuFocus(direction) {
+      const buttons = [...menu.querySelectorAll('button')];
+      const current = buttons.indexOf(document.activeElement);
+      const next = current === -1 && direction === -1 ? buttons.length - 1 : current + direction;
+      buttons[(next + buttons.length) % buttons.length].focus();
+    }
+
+    function onGameKey(event) {
+      // The space bar should still press a button that has focus
+      const isSpace = event.code === 'Space' && document.activeElement === document.body;
+      if (isSpace || event.code.startsWith('Arrow')) event.preventDefault();
+
+      keysDown.add(event.code);
+      if (event.repeat) return;
+
+      if (event.code === 'Escape') {
+        setMode('menu');
+      } else if (event.code === 'KeyM') {
+        toggleMute();
+      } else if (event.code === 'KeyF') {
+        toggleFullscreen();
+      } else if (event.code === 'KeyP' || isSpace) {
+        if (isWaitingForPlayAgain()) {
+          playAgain();
+        } else {
+          setPaused(!paused);
+        }
+      } else if (event.code === 'Tab' || mode === 'ai-vs-ai') {
+        showControls();
+      }
+    }
+
+    // ==================================================================
+    // Mouse and touch
+    // ==================================================================
+
+    const drags = new Map(); // one entry for each finger on the screen
+
+    addEventListener('pointerdown', startAudio);
+
+    canvas.addEventListener('pointerdown', (event) => {
+      showControls();
+      if (event.pointerType === 'mouse' || isAIOnly()) return;
+
+      const onRightHalf = event.clientX > innerWidth / 2;
+      const side = mode === 'player-vs-player' && onRightHalf ? RIGHT : LEFT;
+      drags.set(event.pointerId, { side, y: event.clientY });
+      canvas.setPointerCapture(event.pointerId);
+    });
+
+    addEventListener('pointermove', (event) => {
+      if (drags.has(event.pointerId)) {
+        onDrag(event);
+      } else if (event.pointerType === 'mouse') {
+        onMouseMove(event);
+      }
+    });
+
+    for (const eventName of ['pointerup', 'pointercancel']) {
+      addEventListener(eventName, (event) => drags.delete(event.pointerId));
+    }
+
+    // A finger moves the paddle by however far it drags, from anywhere on that side
+    function onDrag(event) {
+      const drag = drags.get(event.pointerId);
+      const paddle = paddles[drag.side];
+      if (!paused) {
+        const distance = ((event.clientY - drag.y) / scale) * 1.4;
+        paddle.pointerTarget = clampPaddle((paddle.pointerTarget ?? paddle.y) + distance);
+      }
+      drag.y = event.clientY;
+    }
+
+    // The paddle goes to the height of the mouse
+    function onMouseMove(event) {
+      if (mode === 'player-vs-ai' && !paused) {
+        paddles[LEFT].pointerTarget = clampPaddle((event.clientY - offsetY) / scale);
+      }
+      const nearControls = event.clientY > innerHeight - 100;
+      if (mode === 'ai-vs-ai' || nearControls) showControls();
+    }
+
+    // ==================================================================
+    // Start
+    // ==================================================================
+
+    addEventListener('resize', resizeCourt);
+
+    // Pause if a player switches tabs. AI vs AI carries on when you come back.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && !isAIOnly()) setPaused(true);
+    });
+
+    loadSettings();
+    fillInSettings();
+    resizeCourt();
+    applyColourSetting();
+    setMode('menu');
+    requestAnimationFrame(onFrame);
+  </script>
+</body>
+</html>
